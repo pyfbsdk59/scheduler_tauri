@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智慧排代調課系統 (Rust版)</title>
+  <style>
+    body { font-family: "Microsoft JhengHei", sans-serif; background: #222; color: #eee; margin: 0; padding: 20px; }
+    h1 { margin-bottom: 20px; text-align: center; font-weight: normal; color: #fff; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    
+    button { background: #396; color: white; border: none; padding: 8px 16px; cursor: pointer; border-radius: 4px; font-size: 1rem; transition: 0.2s; }
+    button:hover { background: #4a8; }
+    input, select { padding: 8px; border-radius: 4px; border: 1px solid #555; background: #333; color: white; font-family: inherit; }
+    label { margin-right: 5px; color: #bbb; }
+    
+    .tabs { display: flex; border-bottom: 2px solid #444; margin-bottom: 20px; }
+    .tab { padding: 12px 24px; cursor: pointer; border-top-left-radius: 6px; border-top-right-radius: 6px; color: #aaa; transition: 0.2s; }
+    .tab.active { background: #444; color: #fff; font-weight: bold; border-bottom: 2px solid #444; margin-bottom: -2px; }
+    .tab:hover:not(.active) { background: #333; }
+    
+    .view { display: none; animation: fadeIn 0.3s; }
+    .view.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; background: #2a2a2a; border-radius: 8px; overflow: hidden; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #444; }
+    th { background: #333; color: #8cf; font-weight: bold; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover { background: #333; }
+    
+    .msg { margin-top: 10px; color: #8cf; font-weight: bold; min-height: 20px; text-align: center; }
+    .controls { display: flex; gap: 15px; align-items: center; background: #2a2a2a; padding: 20px; border-radius: 8px; flex-wrap: wrap; }
+    .control-group { display: flex; align-items: center; gap: 5px; }
+    
+    .btn-group { display: flex; gap: 10px; justify-content: center; margin-bottom: 20px; flex-wrap: wrap;}
+    .btn-secondary { background: #555; }
+    .btn-secondary:hover { background: #666; }
+    .btn-xinhua { background: #d9534f; }
+    .btn-xinhua:hover { background: #c9302c; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>智慧排代調課系統</h1>
+    
+    <div class="btn-group">
+      <button id="btn-import-guiren">📂 匯入 Excel (歸仁)</button>
+      <button id="btn-import-xinhua" class="btn-xinhua">📂 匯入 Excel (新化)</button>
+      
+      <button id="btn-import-json" class="btn-secondary">📥 匯入 JSON</button>
+      <button id="btn-export-json" class="btn-secondary">📤 匯出 JSON</button>
+    </div>
+    
+    <div id="status-msg" class="msg">請匯入課表資料...</div>
+
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('swap')">互調搜尋</div>
+      <div class="tab" onclick="switchTab('free')">空堂查詢</div>
+      <div class="tab" onclick="switchTab('teacher')">老師個人課表</div>
+      <div class="tab" onclick="switchTab('rank')">節數排名</div>
+      <div class="tab" onclick="switchTab('class')">班級總覽</div>
+    </div>
+
+    <div id="view-swap" class="view active">
+      <div class="controls">
+        <div class="control-group">
+            <label for="swap-name">主角教師:</label> 
+            <select id="swap-name" style="width: 150px;">
+                <option value="">(請先匯入資料)</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label for="swap-day">週:</label> <select id="swap-day"></select>
+        </div>
+        <div class="control-group">
+            <label for="swap-period">節:</label> <select id="swap-period"></select>
+        </div>
+        <button onclick="doSwap()">列出互調候選</button>
+      </div>
+      <div id="res-swap"></div>
+    </div>
+
+    <div id="view-free" class="view">
+      <div class="controls">
+        <div class="control-group">
+            <label for="free-day">週:</label> <select id="free-day"></select>
+        </div>
+        <div class="control-group">
+            <label for="free-period">節:</label> <select id="free-period"></select>
+        </div>
+        <button onclick="doFree()">查詢空堂</button>
+      </div>
+      <div id="res-free"></div>
+    </div>
+
+    <div id="view-teacher" class="view">
+        <div class="controls">
+          <div class="control-group">
+              <label for="teacher-name">教師姓名:</label> 
+              <select id="teacher-name" style="width: 150px;">
+                <option value="">(請先匯入資料)</option>
+            </select>
+          </div>
+          <div class="control-group">
+              <label for="teacher-day">週:</label> <select id="teacher-day"></select>
+          </div>
+          <button onclick="doTeacherSchedule()">顯示當日課表</button>
+        </div>
+        <div id="res-teacher"></div>
+    </div>
+
+    <div id="view-rank" class="view">
+      <div class="controls">
+        <div class="control-group">
+            <label for="rank-day">週:</label> <select id="rank-day"></select>
+        </div>
+        <button onclick="doRank()">排名</button>
+      </div>
+      <div id="res-rank"></div>
+    </div>
+
+    <div id="view-class" class="view">
+      <div class="controls">
+        <div class="control-group">
+            <label for="class-day">週:</label> <select id="class-day"></select>
+        </div>
+        <div class="control-group">
+            <label for="class-period">節:</label> <select id="class-period"></select>
+        </div>
+        <button onclick="doClass()">總覽</button>
+      </div>
+      <div id="res-class"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
